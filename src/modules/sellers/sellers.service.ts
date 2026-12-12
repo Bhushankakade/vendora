@@ -36,7 +36,7 @@ export class SellersService {
   } {
     const normalized = gstin.trim().toUpperCase();
     const formatValid = GSTIN_REGEX.test(normalized);
-    // In mock mode, GSTINs ending in 'FAIL' or failing regex fail verification
+
     const simulatedSuspicious = normalized.endsWith('0Z0');
     if (!formatValid || simulatedSuspicious) {
       return {
@@ -115,7 +115,7 @@ export class SellersService {
         gstStatus = GstStatus.VERIFIED;
         gstVerifiedAt = new Date();
       } else if (dto.continueUnregisteredIfGstinFails) {
-        // PRD §9.1: If GSTIN verification fails, seller may continue as eligible unregistered seller
+
         gstStatus = GstStatus.UNREGISTERED;
         gstinToStore = null;
       } else {
@@ -248,7 +248,6 @@ export class SellersService {
         },
       });
 
-      // Grant SELLER role
       await tx.userRole.upsert({
         where: {
           userId_role: { userId: seller.userId, role: RoleName.SELLER },
@@ -261,7 +260,6 @@ export class SellersService {
         },
       });
 
-      // Ensure seller wallet exists
       await tx.wallet.upsert({
         where: { sellerId: seller.id },
         update: {},
@@ -271,7 +269,6 @@ export class SellersService {
         },
       });
 
-      // PRD §4.1: Create first commerce space automatically upon approval
       if (seller.commerceSpaces.length === 0) {
         const baseName = defaultSpaceName?.trim() || seller.businessName;
         const slug = `${baseName
@@ -382,9 +379,6 @@ export class SellersService {
     return updated;
   }
 
-  /**
-   * PRD §4.1 & §4.2: Approved sellers can create additional commerce spaces without separate admin approval.
-   */
   async createCommerceSpace(
     userId: string,
     dto: {
@@ -485,9 +479,6 @@ export class SellersService {
     return updated;
   }
 
-  /**
-   * PRD §9.1: Weekly GSTIN re-verification job.
-   */
   async runWeeklyGstinReverification() {
     const sellers = await this.prisma.seller.findMany({
       where: {

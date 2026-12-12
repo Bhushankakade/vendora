@@ -88,7 +88,7 @@ export class AuthService {
           fullName: dto.fullName.trim(),
           preferredLanguage: dto.preferredLanguage ?? Language.EN,
           roles: {
-            create: { role: RoleName.CUSTOMER }, // PRD §2.1: CUSTOMER by default
+            create: { role: RoleName.CUSTOMER },
           },
           notificationPreference: {
             create: {},
@@ -115,7 +115,6 @@ export class AuthService {
     const roles = user.roles.map((r) => r.role);
     const tokens = await this.issueTokens(user.id, user.email, roles);
 
-    // Issue email verification OTP and dispatch via Mailpit/SMTP
     const otpChallenge = await this.otpService.createChallenge({
       userId: user.id,
       purpose: OtpPurpose.AUTH_VERIFY,
@@ -280,7 +279,7 @@ export class AuthService {
       where: { email: emailNormalized },
     });
     if (!user) {
-      // Return generic success to avoid email enumeration
+
       return { requested: true };
     }
     const challenge = await this.otpService.createChallenge({

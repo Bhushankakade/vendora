@@ -81,9 +81,6 @@ export class NotificationsService {
     });
   }
 
-  /**
-   * Computes local hour and local YYYY-MM-DD in the user's timezone, plus next 9:00 AM window if outside 9 AM - 9 PM.
-   */
   evaluatePromotionalSchedule(
     now: Date,
     timezone: string,
@@ -128,7 +125,6 @@ export class NotificationsService {
       hour >= VENDORA_CONSTANTS.PROMO_WINDOW_START_HOUR &&
       hour < VENDORA_CONSTANTS.PROMO_WINDOW_END_HOUR;
 
-    // Approximate next 9:00 AM local by shifting hours from current local hour
     const hoursUntil9Am =
       hour < VENDORA_CONSTANTS.PROMO_WINDOW_START_HOUR
         ? VENDORA_CONSTANTS.PROMO_WINDOW_START_HOUR - hour
@@ -157,7 +153,6 @@ export class NotificationsService {
     const now = input.now ?? new Date();
     const channels = input.channels ?? [NotificationChannel.IN_APP];
 
-    // Promotional policy enforcement (PRD §8.2)
     let isDeferredPromo = false;
     let scheduledFor: Date | null = null;
 
@@ -166,7 +161,6 @@ export class NotificationsService {
         return [];
       }
 
-      // Max 1 promotional notification per customer per local calendar day
       const { localDateKey, inAllowedWindow, nextAllowedAt } =
         this.evaluatePromotionalSchedule(now, prefs.timezone);
 

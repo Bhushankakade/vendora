@@ -131,9 +131,6 @@ export class PaymentsService {
     });
   }
 
-  /**
-   * PRD §3.2: Handles online payment capture, including late payment arrival after reservation expiry.
-   */
   async confirmOnlinePaymentSuccess(
     paymentId: string,
     providerPaymentId: string,
@@ -162,7 +159,7 @@ export class PaymentsService {
         order.reservationExpiresAt.getTime() >= now.getTime();
 
       if (withinReservationWindow) {
-        // Confirm active reservations & deduct physical stock
+
         const sortedRes = [...order.reservations].sort((a, b) =>
           a.variantId.localeCompare(b.variantId),
         );
@@ -182,7 +179,7 @@ export class PaymentsService {
           });
         }
       } else {
-        // Late payment success after reservation expiry: all-or-nothing stock recheck (PRD §3.2)
+
         const allItems = order.sellerOrders.flatMap((so) => so.items);
         const aggregatedByVariant = new Map<string, number>();
         for (const item of allItems) {
@@ -208,7 +205,7 @@ export class PaymentsService {
         }
 
         if (!allAvailable) {
-          // Cannot fulfill -> capture payment record and initiate full refund automatically
+
           const captured = await tx.payment.update({
             where: { id: payment.id },
             data: {
@@ -243,7 +240,6 @@ export class PaymentsService {
           };
         }
 
-        // All inventory still available -> deduct stockQty and fulfill!
         for (const variantId of sortedVariantIds) {
           const needed = aggregatedByVariant.get(variantId) ?? 0;
           await tx.productVariant.update({
@@ -279,7 +275,6 @@ export class PaymentsService {
         data: { status: CheckoutStatus.CONFIRMED },
       });
 
-      // Create PaymentAllocations, credit Seller pending wallets, and issue Invoices
       for (const so of order.sellerOrders) {
         await tx.paymentAllocation.upsert({
           where: {
@@ -355,9 +350,6 @@ export class PaymentsService {
     });
   }
 
-  /**
-   * PRD §5.2: Verify COD 10-minute OTP before confirming order for seller processing.
-   */
   async verifyCodOtp(userId: string, checkoutOrderId: string, code: string) {
     const order = await this.prisma.checkoutOrder.findUnique({
       where: { id: checkoutOrderId },
@@ -494,9 +486,6 @@ export class PaymentsService {
     };
   }
 
-  /**
-   * PRD §6 & §13: Idempotent webhook processor with HMAC signature check.
-   */
   async processWebhook(
     provider: string,
     eventId: string,
@@ -536,7 +525,6 @@ export class PaymentsService {
       },
     });
 
-    // Support both direct Vendora payloads and standard Razorpay webhook payloads
     const rzpEntity = (payload as any)?.payload?.payment?.entity;
     let resolvedPaymentId = payload.paymentId
       ? String(payload.paymentId)
@@ -573,7 +561,6 @@ export class PaymentsService {
     return { deduplicated: false, event: updated };
   }
 
-  // --- Refunds (PRD §5.5) ---
   async requestRefund(
     userId: string,
     dto: {
@@ -745,13 +732,9 @@ export class PaymentsService {
       );
     });
 
-    // Automatically initiate refund execution (PRD §5.5)
     return this.executeRefundAttempt(refund.id);
   }
 
-  /**
-   * PRD §5.5: Executes refund; on failure schedules retries at 1m, 5m, 15m, then escalates after 3 retries.
-   */
   async executeRefundAttempt(refundId: string) {
     const refund = await this.prisma.refund.findUnique({
       where: { id: refundId },
@@ -794,7 +777,7 @@ export class PaymentsService {
         });
         providerRef = `WALLET-${refund.refundNumber}`;
       } else {
-        // Gateway call (Razorpay when configured, or mock with simulated failure test hook)
+
         if (refund.reason.includes('SIMULATE_GATEWAY_FAIL')) {
           throw new Error('Simulated payment gateway refund timeout');
         }
@@ -820,7 +803,6 @@ export class PaymentsService {
           },
         });
 
-        // Update refunded quantities on OrderItems if partial
         if (Array.isArray(refund.itemsJson)) {
           for (const entry of refund.itemsJson as Array<{
             orderItemId: string;
@@ -840,8 +822,6 @@ export class PaymentsService {
           });
         }
 
-        // Reconcile seller wallet for post-settlement / pre-settlement refunds (PRD §6)
-        // Skip if order was already debited during pre-shipment cancellation or unfulfilled late-payment auto-refund
         const alreadyDebitedOnCancel = await tx.walletTransaction.findUnique({
           where: { idempotencyKey: `cancel-pending-debit:${refund.sellerOrderId}` },
         });
@@ -899,7 +879,7 @@ export class PaymentsService {
       return succeeded;
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Refund failed';
-      const retriesUsed = refund.retryCount; // 0 on initial attempt, 1..3 on retries
+      const retriesUsed = refund.retryCount;
       const delays = VENDORA_CONSTANTS.REFUND_RETRY_DELAYS_MINUTES;
 
       if (retriesUsed < refund.maxRetries) {
@@ -928,7 +908,6 @@ export class PaymentsService {
         return retrying;
       }
 
-      // Max 3 retries exhausted -> escalate to Admin (PRD §5.5)
       const escalated = await this.prisma.$transaction(async (tx) => {
         await tx.refundAttempt.create({
           data: {

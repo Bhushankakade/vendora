@@ -6,10 +6,6 @@ datasource db {
   provider = "postgresql"
 }
 
-// ============================================================================
-// ENUMS
-// ============================================================================
-
 enum RoleName {
   CUSTOMER
   SELLER
@@ -231,10 +227,6 @@ enum NotificationStatus {
   READ
 }
 
-// ============================================================================
-// 1. USERS, ROLES, AUTH & ADDRESSES
-// ============================================================================
-
 model User {
   id                String   @id @default(uuid()) @db.Uuid
   email             String   @unique
@@ -351,10 +343,6 @@ model OtpChallenge {
   @@index([expiresAt])
 }
 
-// ============================================================================
-// 2. SELLERS, COMMERCE SPACES & GST VERIFICATION
-// ============================================================================
-
 model Seller {
   id                        String       @id @default(uuid()) @db.Uuid
   userId                    String       @unique @db.Uuid
@@ -452,10 +440,6 @@ model GstinVerificationLog {
   @@index([sellerId, createdAt])
   @@index([flaggedForAdmin])
 }
-
-// ============================================================================
-// 3. CATEGORIES, TAX CATEGORIES, PRODUCTS, VARIANTS & INVENTORY
-// ============================================================================
 
 model TaxCategory {
   id         String   @id @default(uuid()) @db.Uuid
@@ -560,10 +544,6 @@ model ProductVariant {
   @@index([productId])
 }
 
-// ============================================================================
-// 4. CART & INVENTORY RESERVATIONS
-// ============================================================================
-
 model Cart {
   id        String   @id @default(uuid()) @db.Uuid
   userId    String   @unique @db.Uuid
@@ -607,10 +587,6 @@ model InventoryReservation {
   @@index([status, expiresAt])
   @@index([variantId, status])
 }
-
-// ============================================================================
-// 5. COUPONS
-// ============================================================================
 
 model Coupon {
   id                String       @id @default(uuid()) @db.Uuid
@@ -657,10 +633,6 @@ model CouponRedemption {
   @@unique([couponId, checkoutOrderId])
   @@index([couponId, userId])
 }
-
-// ============================================================================
-// 6. CHECKOUT, SELLER ORDERS & DELIVERY ATTEMPTS
-// ============================================================================
 
 model CheckoutOrder {
   id                   String         @id @default(uuid()) @db.Uuid
@@ -784,10 +756,6 @@ model DeliveryAttempt {
   @@unique([sellerOrderId, attemptNumber])
 }
 
-// ============================================================================
-// 7. PAYMENTS, ALLOCATIONS, WEBHOOKS & REFUNDS
-// ============================================================================
-
 model Payment {
   id                String        @id @default(uuid()) @db.Uuid
   checkoutOrderId   String        @db.Uuid
@@ -898,10 +866,6 @@ model RefundAttempt {
   @@unique([refundId, attemptNumber])
 }
 
-// ============================================================================
-// 8. WALLETS, LEDGER TRANSACTIONS & WITHDRAWALS
-// ============================================================================
-
 model Wallet {
   id             String          @id @default(uuid()) @db.Uuid
   ownerType      WalletOwnerType
@@ -962,10 +926,6 @@ model WithdrawalRequest {
 
   @@index([sellerId, status])
 }
-
-// ============================================================================
-// 9. INVOICES & CREDIT NOTES (GST)
-// ============================================================================
 
 model Invoice {
   id                  String   @id @default(uuid()) @db.Uuid
@@ -1030,10 +990,6 @@ model CreditNote {
   @@index([status, sellerReviewDeadlineAt])
   @@index([status, adminReviewDeadlineAt])
 }
-
-// ============================================================================
-// 10. REVIEWS, DISPUTES, NOTIFICATIONS, AUDIT & SETTINGS
-// ============================================================================
 
 model Review {
   id            String    @id @default(uuid()) @db.Uuid

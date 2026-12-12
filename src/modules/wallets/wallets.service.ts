@@ -52,9 +52,6 @@ export class WalletsService {
     });
   }
 
-  /**
-   * Idempotent append-only wallet ledger entry.
-   */
   async recordTransaction(
     params: {
       walletId: string;
@@ -82,7 +79,6 @@ export class WalletsService {
         return existing;
       }
 
-      // Lock wallet row for safe concurrent balance updates
       const wallets = await client.$queryRaw<
         Array<{ id: string; pendingPaise: number; availablePaise: number }>
       >`SELECT id, "pendingPaise", "availablePaise" FROM "Wallet" WHERE id = ${params.walletId}::uuid FOR UPDATE`;

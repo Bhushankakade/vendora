@@ -21,9 +21,6 @@ export class ReviewsService {
     private readonly auditService: AuditService,
   ) {}
 
-  /**
-   * PRD §7.1: Only customers with a verified delivered purchase may write a product review.
-   */
   async createVerifiedReview(
     userId: string,
     dto: {

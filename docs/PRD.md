@@ -84,8 +84,7 @@ Customers can:
 - New products start in `PENDING` status and require admin approval (`APPROVED`) before showing up on `/shops` or `/catalog/products`.
 - Sellers can manage their products (`GET /api/v1/catalog/seller/products`, `PATCH /api/v1/catalog/products/:id`), variants (`POST /api/v1/catalog/products/:id/variants`, `PATCH /api/v1/catalog/variants/:variantId`), and images (`POST/DELETE /api/v1/catalog/products/:id/images`).
 - **File Uploads (`StorageModule`):** `POST /api/v1/storage/upload?folder=products|kyc|disputes` accepts `jpeg`, `png`, `webp`, and `pdf` files up to 10 MB:
-  - **Cloudinary** (`IMAGE_STORAGE_PROVIDER=cloudinary`) for images
-  - **AWS S3** (`STORAGE_PROVIDER=s3`) for KYC/dispute documents and files
+  - **Cloudinary** (`IMAGE_STORAGE_PROVIDER=cloudinary` for images, `STORAGE_PROVIDER=cloudinary` for images and PDFs)
   - **Local disk** (`STORAGE_PROVIDER=local`) fallback served via `GET /api/v1/storage/files/:folder/:filename`
 
 ### 4.3 Order Fulfillment, Delivery OTP, and Failed Deliveries
@@ -155,8 +154,7 @@ Customers can:
 | Database | PostgreSQL 16 (Docker Compose host port `5433:5432`) |
 | ORM and migrations | Prisma 7 (`prisma@7.10.1`, `@prisma/adapter-pg`, `pg`, Prisma Migrate) |
 | Queues and cache | Redis 7 + BullMQ (`bullmq`, `ioredis`) with `setInterval` fallback |
-| File storage | AWS S3 (`@aws-sdk/client-s3`) and local disk fallback |
-| Image storage | Cloudinary (`cloudinary`) and local disk fallback |
+| File and image storage | Cloudinary (`cloudinary`) and local disk fallback |
 | Email | Mailpit (local dev inbox `:8025`) or SMTP (`nodemailer`) |
 | Push notifications | Firebase FCM (`firebase-admin`) |
 | SMS / OTP | Local dev logger (`SMS_PROVIDER=mock`) |
@@ -187,6 +185,6 @@ Customers can:
 Before deploying to real production traffic:
 
 - Have a qualified Indian CA or GST consultant verify tax splits, HSN usage, invoice/credit-note numbering, and authorized GSTN API integration.
-- Set production secrets and live keys (`JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `RAZORPAY_*`, `AWS_*`, `CLOUDINARY_*`, `FCM_*`, `SMTP_*`, `OTEL_ENABLED=true`) and set `NODE_ENV=production`.
+- Set production secrets and live keys (`JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `RAZORPAY_*`, `CLOUDINARY_*`, `FCM_*`, `SMTP_*`, `OTEL_ENABLED=true`) and set `NODE_ENV=production`.
 - Connect a DLT-registered Indian SMS provider if SMS OTP delivery is needed (currently `SMS_PROVIDER=mock`).
 - Define data retention, user data export/deletion, and return logistics policies.

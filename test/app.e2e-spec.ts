@@ -7,7 +7,7 @@ describe('Vendora Marketplace E2E', () => {
   let app: INestApplication;
 
   beforeAll(async () => {
-    process.env.REDIS_ENABLED = 'false'; // Keep BullMQ timer off during deterministic E2E run
+    process.env.REDIS_ENABLED = 'false';
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -46,14 +46,12 @@ describe('Vendora Marketplace E2E', () => {
     const server = app.getHttpServer();
     const suffix = Date.now().toString(36);
 
-    // 1. Admin login
     const adminLogin = await request(server)
       .post('/api/v1/auth/login')
       .send({ email: 'admin@vendora.in', password: 'Admin@Vendora123' })
       .expect(201);
     const adminToken = adminLogin.body.accessToken as string;
 
-    // 2. Register Seller A (Maharashtra), Seller B (Karnataka), and Customer
     const registerUser = async (name: string, email: string) => {
       const r = await request(server)
         .post('/api/v1/auth/register')
@@ -79,7 +77,6 @@ describe('Vendora Marketplace E2E', () => {
     const custToken = custReg.accessToken as string;
     expect(custReg.verificationOtp?.devOtp).toBeDefined();
 
-    // Verify customer email with OTP issued on registration
     await request(server)
       .post('/api/v1/auth/otp/verify')
       .set('Authorization', `Bearer ${custToken}`)
@@ -89,13 +86,11 @@ describe('Vendora Marketplace E2E', () => {
       })
       .expect(201);
 
-    // RBAC check: customer cannot hit admin endpoints
     await request(server)
       .get('/api/v1/admin/analytics')
       .set('Authorization', `Bearer ${custToken}`)
       .expect(403);
 
-    // 3. File storage upload & retrieval check
     const uploadRes = await request(server)
       .post('/api/v1/storage/upload?folder=products')
       .set('Authorization', `Bearer ${sellerAReg.accessToken}`)
@@ -107,7 +102,6 @@ describe('Vendora Marketplace E2E', () => {
     expect(uploadRes.body.fileUrl).toContain('/api/v1/storage/files/products/');
     await request(server).get(uploadRes.body.fileUrl).expect(200);
 
-    // 4. Onboard & approve Seller A & Seller B
     const onboardSeller = async (token: string, email: string, name: string) => {
       const apply = await request(server)
         .post('/api/v1/sellers/apply')
@@ -151,20 +145,17 @@ describe('Vendora Marketplace E2E', () => {
       `Store B ${suffix}`,
     );
 
-    // Set Seller B space state to Karnataka to test IGST vs CGST/SGST
     await request(server)
       .patch(`/api/v1/sellers/me/spaces/${sellerB.spaceId}`)
       .set('Authorization', `Bearer ${sellerB.token}`)
       .send({ state: 'Karnataka' })
       .expect(200);
 
-    // 5. Fetch category & tax category
     const catsRes = await request(server).get('/api/v1/catalog/categories').expect(200);
     const subCatId = catsRes.body[0].children[0].id as string;
     const taxRes = await request(server).get('/api/v1/catalog/tax-categories').expect(200);
     const taxCatId = taxRes.body.find((t: any) => t.gstRateBps === 1800).id as string;
 
-    // 6. Create & approve products for Seller A & Seller B
     const createApprovedProduct = async (
       token: string,
       spaceId: string,
@@ -208,7 +199,6 @@ describe('Vendora Marketplace E2E', () => {
       10,
     );
 
-    // Public Customer Shops storefront check
     const shopsRes = await request(server)
       .get(`/api/v1/shops?q=Store A ${suffix}`)
       .expect(200);
@@ -229,14 +219,12 @@ describe('Vendora Marketplace E2E', () => {
       2,
     );
 
-    // Cross-tenant isolation: Seller A cannot update Seller B's product
     await request(server)
       .patch(`/api/v1/catalog/products/${prodB.productId}`)
       .set('Authorization', `Bearer ${sellerA.token}`)
       .send({ name: 'Hijacked' })
       .expect(403);
 
-    // 7. Customer address in Maharashtra
     const addrRes = await request(server)
       .post('/api/v1/users/me/addresses')
       .set('Authorization', `Bearer ${custToken}`)
@@ -252,7 +240,6 @@ describe('Vendora Marketplace E2E', () => {
       .expect(201);
     const addressId = addrRes.body.id as string;
 
-    // 8. Unified multi-seller cart + checkout (Seller A intra-state + Seller B inter-state)
     await request(server)
       .post('/api/v1/cart/items')
       .set('Authorization', `Bearer ${custToken}`)
@@ -279,13 +266,12 @@ describe('Vendora Marketplace E2E', () => {
     const soB = checkoutOrder.sellerOrders.find(
       (s: any) => s.sellerId === sellerB.sellerId,
     );
-    // Intra-state CGST+SGST vs Inter-state IGST check
+
     expect(soA.items[0].cgstPaise).toBeGreaterThan(0);
     expect(soA.items[0].igstPaise).toBe(0);
     expect(soB.items[0].igstPaise).toBeGreaterThan(0);
     expect(soB.items[0].cgstPaise).toBe(0);
 
-    // 9. Initiate & capture payment (idempotent)
     const payInit = await request(server)
       .post('/api/v1/payments/initiate')
       .set('Authorization', `Bearer ${custToken}`)
@@ -298,7 +284,6 @@ describe('Vendora Marketplace E2E', () => {
       .send({})
       .expect(201);
 
-    // 10. Seller A delivers with Delivery OTP resend + verify; post-shipment cancel blocked
     await request(server)
       .patch(`/api/v1/orders/seller-orders/${soA.id}/status`)
       .set('Authorization', `Bearer ${sellerA.token}`)
@@ -315,7 +300,6 @@ describe('Vendora Marketplace E2E', () => {
       })
       .expect(200);
 
-    // Customer direct cancellation must fail after shipment (PRD §4.4 / §5.5)
     await request(server)
       .post(`/api/v1/orders/seller-orders/${soA.id}/cancel`)
       .set('Authorization', `Bearer ${custToken}`)
@@ -339,7 +323,6 @@ describe('Vendora Marketplace E2E', () => {
       .send({ code: resendDelivery.body.devDeliveryOtp })
       .expect(201);
 
-    // 11. Partial refund on Seller A -> draft credit note -> seller rejects -> admin revises -> seller approves
     const refundReq = await request(server)
       .post('/api/v1/payments/refunds')
       .set('Authorization', `Bearer ${custToken}`)
@@ -390,7 +373,6 @@ describe('Vendora Marketplace E2E', () => {
     expect(cnApproved.body.status).toBe('APPROVED_ISSUED');
     expect(cnApproved.body.creditNoteNumber).toContain('CN-');
 
-    // 12. Verify PDF & Excel GST report downloads
     const pdfRes = await request(server)
       .get('/api/v1/gst/reports/seller?format=pdf')
       .set('Authorization', `Bearer ${sellerA.token}`)
@@ -405,7 +387,6 @@ describe('Vendora Marketplace E2E', () => {
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
 
-    // 13. COD flow with OTP verification + Seller B 3 failed delivery attempts -> return confirmed
     await request(server)
       .post('/api/v1/cart/items')
       .set('Authorization', `Bearer ${custToken}`)
@@ -451,7 +432,6 @@ describe('Vendora Marketplace E2E', () => {
       .expect(201);
     expect(retRes.body.status).toBe('RETURN_CONFIRMED');
 
-    // 14. Password reset flow
     const resetReq = await request(server)
       .post('/api/v1/auth/password-reset/request')
       .send({ email: `cust-${suffix}@vendora.in` })

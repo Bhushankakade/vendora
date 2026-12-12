@@ -212,7 +212,6 @@ export class AdminController {
     return this.auditService.list({ entityType, entityId, action });
   }
 
-  // --- Sellers & GSTIN ---
   @Post('sellers/:sellerId/approve')
   @ApiOperation({ summary: 'Approve seller onboarding & auto-create commerce space' })
   approveSeller(
@@ -275,7 +274,6 @@ export class AdminController {
     );
   }
 
-  // --- Catalog & Taxes ---
   @Post('tax-categories')
   @ApiOperation({ summary: 'Create GST tax category' })
   createTaxCategory(@Body() dto: CreateTaxCategoryDto) {
@@ -304,7 +302,6 @@ export class AdminController {
     );
   }
 
-  // --- Commissions & Settings ---
   @Patch('sellers/:sellerId/commission')
   @ApiOperation({ summary: 'Override seller commission rate (bps)' })
   setSellerCommission(
@@ -349,7 +346,6 @@ export class AdminController {
     );
   }
 
-  // --- Financial: Withdrawals, Refunds, Credit Notes, GST Reports ---
   @Post('withdrawals/:withdrawalId/review')
   @ApiOperation({ summary: 'Approve/pay or reject seller withdrawal request' })
   reviewWithdrawal(
@@ -439,7 +435,6 @@ export class AdminController {
     return result;
   }
 
-  // --- Coupons, Reviews, Disputes, Maintenance Jobs ---
   @Post('coupons')
   @ApiOperation({ summary: 'Create platform-wide coupon' })
   createPlatformCoupon(
@@ -496,7 +491,6 @@ export class AdminController {
     return this.sellersService.runWeeklyGstinReverification();
   }
 
-  // --- Admin Queues, User Management & Escalation Controls ---
   @Get('users')
   @ApiOperation({ summary: 'List user accounts and roles' })
   listUsers() {

@@ -143,7 +143,7 @@ describe('OrdersService', () => {
         title: 'L',
         pricePaise: 30000,
         stockQty: 3,
-        reservedQty: 1, // available = 2 < requested 5
+        reservedQty: 1,
         isActive: true,
         product: {
           name: 'Jeans',

@@ -20,7 +20,6 @@ export class CatalogService {
     private readonly auditService: AuditService,
   ) {}
 
-  // --- Tax Categories (Admin) ---
   async createTaxCategory(dto: {
     name: string;
     hsnCode: string;
@@ -49,7 +48,6 @@ export class CatalogService {
     });
   }
 
-  // --- Categories & Subcategories (Admin) ---
   async createCategory(dto: {
     name: string;
     slug: string;
@@ -88,7 +86,6 @@ export class CatalogService {
     });
   }
 
-  // --- Seller Product Management ---
   async createProduct(
     userId: string,
     dto: {
@@ -157,7 +154,7 @@ export class CatalogService {
         description: dto.description,
         brand: dto.brand,
         hsnCode: dto.hsnCode,
-        moderationStatus: ProductModerationStatus.PENDING, // PRD §3.3 & §7.3
+        moderationStatus: ProductModerationStatus.PENDING,
         images: dto.images?.length
           ? {
               create: dto.images.map((img, i) => ({
@@ -343,7 +340,6 @@ export class CatalogService {
     return { deleted: true };
   }
 
-  // --- Public Catalog Browsing ---
   async searchPublicProducts(params: {
     q?: string;
     categoryId?: string;
@@ -433,7 +429,6 @@ export class CatalogService {
     };
   }
 
-  // --- Admin Product Moderation ---
   async moderateProduct(
     productId: string,
     status: ProductModerationStatus,

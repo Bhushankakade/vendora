@@ -54,9 +54,6 @@ export class OrdersService {
     @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
 
-  /**
-   * PRD §3.1 & §3.2: Unified all-or-nothing multi-seller checkout with 15-minute inventory reservation.
-   */
   async checkout(
     userId: string,
     dto: {
@@ -89,7 +86,7 @@ export class OrdersService {
     );
 
     const result = await this.prisma.$transaction(async (tx) => {
-      // Lock all variants in deterministic ID order to prevent deadlocks
+
       const sortedItems = [...cart.items].sort((a, b) =>
         a.variantId.localeCompare(b.variantId),
       );
@@ -157,7 +154,6 @@ export class OrdersService {
         loadedItems.push({ variant, quantity: item.quantity });
       }
 
-      // Coupon validation & proportional discount calculation
       const pricedItems = loadedItems.map(({ variant, quantity }) => ({
         productId: variant.productId,
         sellerId: variant.product.commerceSpace.sellerId,
@@ -183,7 +179,6 @@ export class OrdersService {
       const totalDiscountPaise = couponResult?.discountPaise ?? 0;
       const totalPaise = Math.max(0, subtotalPaise - totalDiscountPaise);
 
-      // COD Eligibility Check (PRD §5.2)
       if (dto.paymentMethod === PaymentMethod.COD) {
         if (!codConfig.enabled) {
           throw new BadRequestException(
@@ -205,7 +200,6 @@ export class OrdersService {
         }
       }
 
-      // Allocate discount proportionally across eligible items
       let remainingDiscount = totalDiscountPaise;
       const itemDiscounts = new Map<string, number>();
       if (couponResult && totalDiscountPaise > 0) {
@@ -235,7 +229,6 @@ export class OrdersService {
         });
       }
 
-      // Group items by CommerceSpace (each space produces one SellerOrder)
       const bySpace = new Map<string, typeof loadedItems>();
       for (const entry of loadedItems) {
         const spaceId = entry.variant.product.commerceSpaceId;
@@ -340,7 +333,6 @@ export class OrdersService {
         });
       }
 
-      // Reserve inventory
       for (const { variant, quantity } of loadedItems) {
         await tx.productVariant.update({
           where: { id: variant.id },
@@ -413,10 +405,8 @@ export class OrdersService {
         });
       }
 
-      // Clear cart
       await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
 
-      // If COD, generate 10-minute OTP challenge
       let codDevOtp: string | undefined;
       if (dto.paymentMethod === PaymentMethod.COD) {
         const otp = await this.otpService.createChallenge(
@@ -457,9 +447,6 @@ export class OrdersService {
     };
   }
 
-  /**
-   * PRD §3.2 & §5.2: Idempotent expiration job that releases expired 15-min inventory reservations.
-   */
   async releaseExpiredReservations(now: Date = new Date()): Promise<number> {
     const expiredOrders = await this.prisma.checkoutOrder.findMany({
       where: {
@@ -781,9 +768,6 @@ export class OrdersService {
     };
   }
 
-  /**
-   * PRD §5.3: Delivery OTP verification confirms delivery & COD cash collection, and releases seller earnings.
-   */
   async verifyDeliveryOtp(userId: string, sellerOrderId: string, code: string) {
     const order = await this.getAuthorizedSellerOrder(userId, sellerOrderId);
     if (order.status !== SellerOrderStatus.OUT_FOR_DELIVERY) {
@@ -834,7 +818,6 @@ export class OrdersService {
         tx,
       );
 
-      // For COD orders, delivery verification confirms cash collection and credits available balance directly
       if (order.checkoutOrder.paymentMethod === PaymentMethod.COD) {
         await tx.payment.updateMany({
           where: { checkoutOrderId: order.checkoutOrderId },
@@ -855,7 +838,7 @@ export class OrdersService {
           tx,
         );
       } else {
-        // Prepaid: move netSellerAmountPaise from PENDING to AVAILABLE
+
         await this.walletsService.recordTransaction(
           {
             walletId: sellerWallet.id,
@@ -894,9 +877,6 @@ export class OrdersService {
     return updated;
   }
 
-  /**
-   * PRD §5.4: Up to 3 delivery attempts; after 3rd failure auto-cancels and sets 48h return confirmation deadline.
-   */
   async recordFailedDeliveryAttempt(
     userId: string,
     sellerOrderId: string,
@@ -985,9 +965,6 @@ export class OrdersService {
     });
   }
 
-  /**
-   * PRD §5.4: Seller confirms returned package within 48 hours; restores inventory only if sellable.
-   */
   async confirmReturnReceived(
     userId: string,
     sellerOrderId: string,
@@ -1023,7 +1000,7 @@ export class OrdersService {
       });
 
       let createdRefundId: string | null = null;
-      // For prepaid orders, create an approved refund automatically after return confirmation
+
       if (order.checkoutOrder.paymentMethod === PaymentMethod.ONLINE) {
         const payment = order.checkoutOrder.payments.find(
           (p) => p.status === PaymentStatus.CAPTURED,
@@ -1130,9 +1107,6 @@ export class OrdersService {
     });
   }
 
-  /**
-   * PRD §5.4: Escalates overdue seller return confirmations (> 48h) to admin.
-   */
   async escalateOverdueReturns(now: Date = new Date()): Promise<number> {
     const overdue = await this.prisma.sellerOrder.findMany({
       where: {
@@ -1170,9 +1144,6 @@ export class OrdersService {
     return overdue.length;
   }
 
-  /**
-   * PRD §4.4 & §5.5: Customers can cancel only before shipment.
-   */
   async cancelByCustomer(
     userId: string,
     sellerOrderId: string,
@@ -1219,7 +1190,6 @@ export class OrdersService {
         },
       });
 
-      // Restore physical stock (since confirmed orders already deducted stockQty)
       if (
         order.checkoutOrder.status === CheckoutStatus.CONFIRMED ||
         order.checkoutOrder.status === CheckoutStatus.PARTIALLY_COMPLETED
@@ -1246,7 +1216,6 @@ export class OrdersService {
         },
       });
 
-      // Reverse pending wallet earnings if prepaid
       const capturedPayment = order.checkoutOrder.payments.find(
         (p) => p.status === PaymentStatus.CAPTURED,
       );

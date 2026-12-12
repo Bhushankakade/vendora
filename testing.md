@@ -37,7 +37,7 @@ npm run test:e2e
 
 ---
 
-## Phase 2: Optional Real Provider Setup (Mailpit / Razorpay / S3 / Cloudinary / FCM)
+## Phase 2: Optional Real Provider Setup (Mailpit / Razorpay / Cloudinary / FCM)
 
 For local testing, **Mailpit works out of the box** via Docker (`docker compose up -d postgres redis mailpit`), with web inbox at `http://localhost:8025` (and `devOtp` / `devCodOtp` / `devDeliveryOtp` appear in non-production JSON responses):
 
@@ -48,7 +48,7 @@ For local testing, **Mailpit works out of the box** via Docker (`docker compose 
    SMTP_PORT=1025
    ```
    For production custom SMTP, set `EMAIL_PROVIDER=smtp` with `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, and `SMTP_PASS`.
-2. _(Optional)_ Fill `CLOUDINARY_*` (`IMAGE_STORAGE_PROVIDER=cloudinary`), `AWS_*` (`STORAGE_PROVIDER=s3`), `RAZORPAY_*` (`PAYMENT_PROVIDER=razorpay`), or `FCM_*` (`FCM_PROVIDER=fcm`) if you want to test those live providers too.
+2. _(Optional)_ Fill `CLOUDINARY_*` (`IMAGE_STORAGE_PROVIDER=cloudinary`, `STORAGE_PROVIDER=cloudinary`), `RAZORPAY_*` (`PAYMENT_PROVIDER=razorpay`), or `FCM_*` (`FCM_PROVIDER=fcm`) if you want to test those live providers too.
 
 ---
 

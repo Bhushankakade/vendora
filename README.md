@@ -20,7 +20,7 @@ Full requirements and domain rules are in [docs/PRD.md](docs/PRD.md).
 - **Payments, COD, and refunds:** Integrates Razorpay (`razorpay` SDK) with a local mock mode for testing, plus HMAC-SHA256 webhook verification deduplicated in `WebhookEvent`. COD orders require a 6-digit OTP (10-minute expiry, 3 max attempts). Failed gateway refunds retry after 1, 5, and 15 minutes before escalating to admin review.
 - **GST billing and exports:** Extracts tax from GST-inclusive prices and calculates `CGST + SGST` (intra-state) or `IGST` (inter-state) based on store and shipping states. Generates sequential financial-year invoices (`INV-<SELLER>-<FY>-<SEQ>`), manages credit note reviews (48-hour seller review, 24-hour admin revision), and exports reports in JSON, CSV, PDF (`pdfkit`), and Excel (`exceljs`).
 - **Auth and security:** Uses JWT access tokens, rotating SHA-256 refresh tokens stored in PostgreSQL, role guards (`CUSTOMER`, `SELLER`, `ADMIN`, `SUPER_ADMIN`), resource ownership checks, `helmet`, rate limiting (120 requests/minute), strict DTO validation (`whitelist` + `forbidNonWhitelisted`), and `crypto.randomInt` / `timingSafeEqual` OTP checks.
-- **Background jobs and external services:** Runs scheduled BullMQ jobs on Redis (`maintenance-tick` for expired reservations/retries/SLAs and `weekly-gstin` re-verification), with a `setInterval` fallback when `REDIS_ENABLED=false`. Supports AWS S3 (documents), Cloudinary (images), Mailpit or SMTP (`nodemailer`), and Firebase FCM (`firebase-admin`), with local mock/disk fallbacks for local development.
+- **Background jobs and external services:** Runs scheduled BullMQ jobs on Redis (`maintenance-tick` for expired reservations/retries/SLAs and `weekly-gstin` re-verification), with a `setInterval` fallback when `REDIS_ENABLED=false`. Supports Cloudinary (images and documents), Mailpit or SMTP (`nodemailer`), and Firebase FCM (`firebase-admin`), with local mock/disk fallbacks for local development.
 - **Monitoring:** Provides `/api/v1/health` (`@nestjs/terminus`), `/api/v1/metrics` (`prom-client` for Prometheus and Grafana), and OpenTelemetry tracing (`OTEL_ENABLED=true`).
 
 ## Tech Stack
@@ -30,7 +30,7 @@ Full requirements and domain rules are in [docs/PRD.md](docs/PRD.md).
 - **Cache & Queues:** Redis 7, BullMQ, `ioredis`
 - **Auth & Validation:** Passport JWT, `bcryptjs`, `helmet`, `@nestjs/throttler`, `class-validator`
 - **Payments & Exports:** `razorpay`, `pdfkit`, `exceljs`
-- **Storage & Messaging:** `@aws-sdk/client-s3`, `cloudinary`, `multer`, `nodemailer`, `firebase-admin`
+- **Storage & Messaging:** `cloudinary`, `multer`, `nodemailer`, `firebase-admin`
 - **Infra & Testing:** Docker, Docker Compose, Nginx, Prometheus, Grafana, OpenTelemetry, GitHub Actions, Jest, Supertest
 
 ## Modules (`src/modules/`)
@@ -93,7 +93,7 @@ docker compose --profile proxy up -d nginx
 cp .env.example .env
 ```
 
-Default settings work locally in mock mode. Verification emails go to Mailpit (`http://localhost:8025`), and dev OTPs are returned in non-production API responses. Add provider keys in `.env` if you want to connect live Razorpay, AWS S3, Cloudinary, Firebase FCM, or SMTP.
+Default settings work locally in mock mode. Verification emails go to Mailpit (`http://localhost:8025`), and dev OTPs are returned in non-production API responses. Add provider keys in `.env` if you want to connect live Razorpay, Cloudinary, Firebase FCM, or SMTP.
 
 ### 3. Install Packages, Run Migrations, and Seed
 

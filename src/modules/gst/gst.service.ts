@@ -20,9 +20,6 @@ export class GstService {
     private readonly auditService: AuditService,
   ) {}
 
-  /**
-   * PRD §9.3: Issues an immutable, seller-specific financial-year sequenced invoice per SellerOrder.
-   */
   async issueInvoiceForSellerOrder(
     sellerOrderId: string,
     tx?: Prisma.TransactionClient,
@@ -45,7 +42,6 @@ export class GstService {
 
       const fy = getIndianFinancialYear();
 
-      // Lock seller row to serialize per-seller per-FY invoice numbering
       await client.$queryRaw`SELECT id FROM "Seller" WHERE id = ${order.sellerId}::uuid FOR UPDATE`;
 
       const last = await client.invoice.findFirst({
@@ -92,9 +88,6 @@ export class GstService {
     return tx ? execute(tx) : this.prisma.$transaction(execute);
   }
 
-  /**
-   * PRD §9.4: Automatically creates a draft credit note after an approved refund (48h seller review).
-   */
   async createDraftCreditNoteForRefund(
     refundId: string,
     tx?: Prisma.TransactionClient,

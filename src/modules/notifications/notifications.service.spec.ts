@@ -61,7 +61,6 @@ describe('NotificationsService', () => {
     mockPrisma.notification.findMany.mockResolvedValue([]);
     mockPrisma.notification.create.mockImplementation(async ({ data }) => data);
 
-    // 23:00 IST = 17:30 UTC (outside 9AM - 9PM IST)
     const lateNight = new Date('2026-11-26T17:30:00Z');
     const res = await service.send({
       userId: 'u1',
@@ -78,7 +77,7 @@ describe('NotificationsService', () => {
   });
 
   it('enforces max 1 promotional notification per local calendar day', async () => {
-    const noonIst = new Date('2026-11-26T06:30:00Z'); // 12:00 PM IST
+    const noonIst = new Date('2026-11-26T06:30:00Z');
     mockPrisma.user.findUnique.mockResolvedValue({
       id: 'u1',
       preferredLanguage: Language.MR,

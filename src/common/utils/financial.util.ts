@@ -1,7 +1,3 @@
-/**
- * Financial & Indian GST utilities (all monetary values are integer paise).
- */
-
 export interface GstBreakdown {
   grossPaise: number;
   taxableValuePaise: number;
@@ -11,10 +7,6 @@ export interface GstBreakdown {
   igstPaise: number;
 }
 
-/**
- * Product prices in Vendora are GST-inclusive (PRD §9.2).
- * Extracts taxable value and GST components from a GST-inclusive amount.
- */
 export function extractGstFromInclusive(
   inclusivePaise: number,
   gstRateBps: number,
@@ -31,7 +23,6 @@ export function extractGstFromInclusive(
     };
   }
 
-  // taxable = round(inclusive * 10000 / (10000 + gstRateBps))
   const taxableValuePaise = Math.round(
     (inclusivePaise * 10000) / (10000 + gstRateBps),
   );
@@ -60,9 +51,6 @@ export function extractGstFromInclusive(
   };
 }
 
-/**
- * Computes platform commission in paise from gross/net amount and basis points (100 bps = 1%).
- */
 export function computeCommissionPaise(
   amountPaise: number,
   commissionRateBps: number,
@@ -71,23 +59,17 @@ export function computeCommissionPaise(
   return Math.round((amountPaise * commissionRateBps) / 10000);
 }
 
-/**
- * Returns the Indian Financial Year string (April 1 - March 31), e.g., "2026-27".
- */
 export function getIndianFinancialYear(date: Date = new Date()): string {
-  // Convert to IST (+05:30)
+
   const istMs = date.getTime() + 5.5 * 60 * 60 * 1000;
   const ist = new Date(istMs);
   const year = ist.getUTCFullYear();
-  const month = ist.getUTCMonth() + 1; // 1..12
+  const month = ist.getUTCMonth() + 1;
   const fyStart = month >= 4 ? year : year - 1;
   const fyEndShort = String((fyStart + 1) % 100).padStart(2, '0');
   return `${fyStart}-${fyEndShort}`;
 }
 
-/**
- * Generates human-readable reference numbers with timestamp + random suffix.
- */
 export function generateReferenceCode(prefix: string): string {
   const now = new Date();
   const y = now.getUTCFullYear();

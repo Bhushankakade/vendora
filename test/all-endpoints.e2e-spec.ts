@@ -38,14 +38,12 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
     const server = app.getHttpServer();
     const suffix = Date.now().toString(36);
 
-    // 1. Admin login
     const adminLogin = await request(server)
       .post('/api/v1/auth/login')
       .send({ email: 'admin@vendora.in', password: 'Admin@Vendora123' })
       .expect(201);
     const adminToken = adminLogin.body.accessToken as string;
 
-    // 2. Register Customer 1, Customer 2 & Seller Candidate
     const register = async (name: string, email: string) =>
       (
         await request(server)
@@ -63,7 +61,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
     const c2 = await register('Cust Two', `c2-${suffix}@vendora.in`);
     const sUser = await register('Seller Full', `sfull-${suffix}@vendora.in`);
 
-    // Auth: refresh, otp/request, logout
     const refreshed = await request(server)
       .post('/api/v1/auth/refresh')
       .send({ refreshToken: c1.refreshToken })
@@ -87,7 +84,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
       .send({ refreshToken: c2.refreshToken })
       .expect(201);
 
-    // Users: GET/PATCH /users/me + addresses CRUD
     await request(server)
       .get('/api/v1/users/me')
       .set('Authorization', `Bearer ${c1Token}`)
@@ -157,7 +153,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
         .expect(201)
     ).body;
 
-    // 3. Sellers: apply with flagged GSTIN -> admin reject -> resubmit -> approve -> multi-space -> bank -> suspend/reactivate
     const applyFlagged = (
       await request(server)
         .post('/api/v1/sellers/apply')
@@ -167,7 +162,7 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
           businessName: `Flagged Store ${suffix}`,
           legalName: `Flagged Pvt Ltd ${suffix}`,
           panNumber: 'ABCDE1234F',
-          gstin: '27ABCDE1234F0Z0', // Triggers simulated FLAGGED GSTIN log
+          gstin: '27ABCDE1234F0Z0',
         })
         .expect(201)
     ).body;
@@ -232,7 +227,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
       .send({ accountNo: '1122334455', ifsc: 'SBIN0001234', accountHolderName: 'Full Retail' })
       .expect(200);
 
-    // Suspend & reactivate seller
     await request(server)
       .patch(`/api/v1/admin/sellers/${applyFlagged.id}/suspension`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -244,7 +238,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
       .send({ suspend: false })
       .expect(200);
 
-    // Flagged GSTIN log review
     const flaggedLogs = (
       await request(server)
         .get('/api/v1/admin/gstin-logs/flagged')
@@ -259,7 +252,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
         .expect(201);
     }
 
-    // 4. Admin categories, tax-categories, commission & COD settings
     const customTax = (
       await request(server)
         .post('/api/v1/admin/tax-categories')
@@ -298,7 +290,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
       .send({ enabled: true, maxOrderPaise: 1000000 })
       .expect(200);
 
-    // 5. Seller catalog CRUD: create -> list -> update -> add variant -> patch variant -> add/remove image -> approve
     const prod = (
       await request(server)
         .post('/api/v1/catalog/products')
@@ -352,12 +343,10 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
       .send({ status: 'APPROVED' })
       .expect(200);
 
-    // Public catalog & shops search
     await request(server).get(`/api/v1/catalog/products?q=Speaker`).expect(200);
     await request(server).get(`/api/v1/catalog/products/${prod.id}`).expect(200);
     await request(server).get(`/api/v1/shops/${space1Id}`).expect(200);
 
-    // 6. Cart operations: add, get, patch, delete item, clear
     await request(server)
       .post('/api/v1/cart/items')
       .set('Authorization', `Bearer ${c1Token}`)
@@ -381,7 +370,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
       .set('Authorization', `Bearer ${c1Token}`)
       .expect(200);
 
-    // 7. Coupons: platform + seller + list + checkout + deactivate
     const now = new Date();
     const later = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     const platCoupon = (
@@ -421,7 +409,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
       .set('Authorization', `Bearer ${c1Token}`)
       .expect(200);
 
-    // 8. Concurrency race-condition test on v2 (stockQty = 1): 2 simultaneous checkouts -> 1 wins, 1 gets 409
     await request(server)
       .post('/api/v1/cart/items')
       .set('Authorization', `Bearer ${c1Token}`)
@@ -451,7 +438,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
 
-    // 9. Signed Webhook payment capture + deduplication + pre-shipment customer cancel + GET orders/my & seller
     await request(server)
       .post('/api/v1/cart/items')
       .set('Authorization', `Bearer ${c1Token}`)
@@ -517,14 +503,12 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
       .set('Authorization', `Bearer ${c1Token}`)
       .expect(200);
 
-    // Pre-shipment cancel succeeds
     await request(server)
       .post(`/api/v1/orders/seller-orders/${co1.sellerOrders[0].id}/cancel`)
       .set('Authorization', `Bearer ${c1Token}`)
       .send({ reason: 'Pre-shipment cancel test' })
       .expect(201);
 
-    // 10. COD resend-otp + Refund pause/retry exhaustion/resolve + Invoices & Disputes
     await request(server)
       .post('/api/v1/cart/items')
       .set('Authorization', `Bearer ${c1Token}`)
@@ -549,7 +533,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
 
     const codSoId = codOrder.sellerOrders[0].id as string;
 
-    // Fetch invoice by ID
     const orderDetail = (
       await request(server)
         .get(`/api/v1/orders/my/${codOrder.id}`)
@@ -561,7 +544,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
       .set('Authorization', `Bearer ${c1Token}`)
       .expect(200);
 
-    // Simulated failing refund -> pause -> resume -> run 3 retries -> ESCALATED_ADMIN -> resolve
     await request(server)
       .patch(`/api/v1/orders/seller-orders/${codSoId}/status`)
       .set('Authorization', `Bearer ${sellerToken}`)
@@ -583,7 +565,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
       .send({ code: outDel.body.devDeliveryOtp })
       .expect(201);
 
-    // Raise & resolve dispute + review moderation
     const review = (
       await request(server)
         .post('/api/v1/reviews')
@@ -614,7 +595,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
       .send({ status: 'RESOLVED', resolutionNotes: 'Partial credit approved' })
       .expect(200);
 
-    // Refund retry & escalation flow
     const failRefund = (
       await request(server)
         .post('/api/v1/payments/refunds')
@@ -668,7 +648,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
       .send({ providerRefundId: `MAN-${suffix}`, notes: 'Manual NEFT settled' })
       .expect(201);
 
-    // 11. Notifications endpoints (GET, preferences with fcmToken, promo, read)
     await request(server)
       .get('/api/v1/notifications/preferences')
       .set('Authorization', `Bearer ${c1Token}`)
@@ -696,7 +675,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
         .expect(200);
     }
 
-    // 12. Overdue return escalation + admin resolve-return
     await request(server)
       .post('/api/v1/cart/items')
       .set('Authorization', `Bearer ${c1Token}`)
@@ -726,7 +704,6 @@ describe('Vendora Full API Endpoint Coverage (e2e)', () => {
       .send({ approveRefund: false, notes: 'Customer refused valid COD' })
       .expect(201);
 
-    // 13. All remaining Admin queues, user management, wallet adjust, GSTIN job & platform GST reports
     await request(server).get('/api/v1/admin/analytics').set('Authorization', `Bearer ${adminToken}`).expect(200);
     await request(server).get('/api/v1/admin/audit-logs').set('Authorization', `Bearer ${adminToken}`).expect(200);
     await request(server).get('/api/v1/admin/users').set('Authorization', `Bearer ${adminToken}`).expect(200);

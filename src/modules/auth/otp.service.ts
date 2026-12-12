@@ -28,7 +28,6 @@ export class OtpService {
   ): Promise<{ challengeId: string; otpCode: string; expiresAt: Date }> {
     const client = tx ?? this.prisma;
 
-    // Invalidate any prior active challenges for the same purpose + target + referenceId
     await client.otpChallenge.updateMany({
       where: {
         purpose: params.purpose,

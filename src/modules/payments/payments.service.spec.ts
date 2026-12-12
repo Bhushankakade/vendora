@@ -110,7 +110,7 @@ describe('PaymentsService', () => {
     });
     mockTx.productVariant.findUnique.mockResolvedValue({
       id: 'v1',
-      stockQty: 1, // insufficient!
+      stockQty: 1,
       reservedQty: 0,
     });
     mockTx.payment.update.mockResolvedValue({
@@ -125,7 +125,7 @@ describe('PaymentsService', () => {
       destination: RefundDestination.ORIGINAL_METHOD,
       status: RefundStatus.APPROVED,
     });
-    // executeRefundAttempt call after transaction
+
     mockPrisma.refund.findUnique.mockResolvedValue({
       id: 'ref1',
       refundNumber: 'RFD-1',
@@ -182,7 +182,6 @@ describe('PaymentsService', () => {
 
     mockPrisma.refund.update.mockResolvedValue({});
 
-    // Attempt 0 (initial) -> retryCount becomes 1, nextRetryAt ~ +1m
     mockPrisma.refund.findUnique.mockResolvedValueOnce({
       ...baseRefund,
       status: RefundStatus.APPROVED,
@@ -196,7 +195,6 @@ describe('PaymentsService', () => {
     const r1 = await service.executeRefundAttempt('ref1');
     expect(r1.status).toBe(RefundStatus.FAILED_RETRYING);
 
-    // After 3 retries exhausted (retryCount === 3) -> ESCALATED_ADMIN
     mockPrisma.refund.findUnique.mockResolvedValueOnce({
       ...baseRefund,
       status: RefundStatus.FAILED_RETRYING,
