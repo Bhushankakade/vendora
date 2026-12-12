@@ -1,0 +1,81 @@
+name: vendora
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vendora-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vendora
+      POSTGRES_PASSWORD: vendora_dev_password
+      POSTGRES_DB: vendora
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - vendora_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vendora -d vendora"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: vendora-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - vendora_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: vendora-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: vendora-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    profiles:
+      - proxy
+
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    container_name: vendora-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    profiles:
+      - observability
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: vendora-grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: vendora_grafana_admin
+    profiles:
+      - observability
+
+volumes:
+  vendora_pgdata:
+  vendora_redisdata:
