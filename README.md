@@ -1,6 +1,6 @@
 # Vendora
 
-[![Vendora CI](https://github.com/Bhushankakade/vendora-/actions/workflows/ci.yml/badge.svg)](https://github.com/Bhushankakade/vendora-/actions/workflows/ci.yml)
+[![Vendora CI](https://github.com/Bhushankakade/vendora/actions/workflows/ci.yml/badge.svg)](https://github.com/Bhushankakade/vendora/actions/workflows/ci.yml)
 
 Backend API for an Indian multi-vendor e-commerce marketplace (INR currency and GST billing), built with NestJS 11, TypeScript, PostgreSQL 16, Prisma 7, and Redis / BullMQ.
 
