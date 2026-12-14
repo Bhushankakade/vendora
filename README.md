@@ -2,86 +2,150 @@
 
 [![Vendora CI](https://github.com/Bhushankakade/vendora/actions/workflows/ci.yml/badge.svg)](https://github.com/Bhushankakade/vendora/actions/workflows/ci.yml)
 
-Backend API for an Indian multi-vendor e-commerce marketplace (INR currency and GST billing), built with NestJS 11, TypeScript, PostgreSQL 16, Prisma 7, and Redis / BullMQ.
+Backend API for an Indian multi-vendor e-commerce marketplace built with NestJS 11, TypeScript, PostgreSQL 16, Prisma 7, and Redis with BullMQ. All prices and wallet balances are stored in integer paise for INR, with built-in GST invoicing and credit note workflows.
 
-The codebase is organized as a modular monolith with 20 NestJS modules, 17 controllers, 114 endpoints, 39 Prisma models, and 30 database enums.
-
-## Live Demo
+## Live Deployment
 
 - **Swagger UI:** https://vendora-api-avz2.onrender.com/api/docs
 - **Health Check:** https://vendora-api-avz2.onrender.com/api/v1/health
 - **API Base URL:** `https://vendora-api-avz2.onrender.com/api/v1`
-- **Seeded Admin Account:** `admin@vendora.in` / `Admin@Vendora123`
+- **Seeded Admin Login:** `admin@vendora.in` with password `Admin@Vendora123`
 
-> Hosted on Render free tier with Neon PostgreSQL. If the server has been idle for 15 minutes, the first request takes around 30 to 50 seconds to wake up. Registration, COD, and delivery flows return `devOtp` in responses so all endpoints can be tested directly in Swagger.
+The live server runs on Render free tier using `vendora-api` and `vendora-redis` Key Value, backed by Neon PostgreSQL. If the app has been idle for 15 minutes, the first request takes around 30 to 50 seconds to wake up. Non-production OTPs are returned as `devOtp` in responses so auth, COD, and delivery OTP flows can be tested directly in Swagger.
 
 ## Architecture
 
 ![Vendora System Architecture](docs/project-flowchart-diagram.png)
 
-Full requirements and domain rules are in [docs/PRD.md](docs/PRD.md).
+Full product requirements and business rules are in [docs/PRD.md](docs/PRD.md).
 
-## What It Does
+## Core Flows
 
-- **Multi-seller cart and checkout:** Customers can add products from multiple sellers into one cart. Checkout groups items by store and creates one parent `CheckoutOrder` and child `SellerOrder` records inside a single database transaction.
-- **Stock locking and reservations:** Checkout locks variant rows using `SELECT ... FOR UPDATE` sorted by `variantId` to prevent overselling and deadlocks, alongside a PostgreSQL `CHECK` constraint (`chk_variant_stock`). Stock is reserved for 15 minutes (`InventoryReservation`). If a payment webhook arrives after the reservation expires, stock is rechecked across all items and automatically refunded if anything is out of stock.
-- **Wallets and escrow payouts:** All prices and balances are stored as integer paise (`100` paise = `1` INR) to avoid floating-point rounding issues. Online order earnings go into `pendingPaise` when captured and move to `availablePaise` after delivery OTP confirmation. Wallet movements are stored as append-only `WalletTransaction` rows with unique `idempotencyKey` values.
-- **Payments, COD, and refunds:** Integrates Razorpay (`razorpay` SDK) with a local mock mode for testing, plus HMAC-SHA256 webhook verification deduplicated in `WebhookEvent`. COD orders require a 6-digit OTP (10-minute expiry, 3 max attempts). Failed gateway refunds retry after 1, 5, and 15 minutes before escalating to admin review.
-- **GST billing and exports:** Extracts tax from GST-inclusive prices and calculates `CGST + SGST` (intra-state) or `IGST` (inter-state) based on store and shipping states. Generates sequential financial-year invoices (`INV-<SELLER>-<FY>-<SEQ>`), manages credit note reviews (48-hour seller review, 24-hour admin revision), and exports reports in JSON, CSV, PDF (`pdfkit`), and Excel (`exceljs`).
-- **Auth and security:** Uses JWT access tokens, rotating SHA-256 refresh tokens stored in PostgreSQL, role guards (`CUSTOMER`, `SELLER`, `ADMIN`, `SUPER_ADMIN`), resource ownership checks, `helmet`, rate limiting (120 requests/minute), strict DTO validation (`whitelist` + `forbidNonWhitelisted`), and `crypto.randomInt` / `timingSafeEqual` OTP checks.
-- **Background jobs and external services:** Runs scheduled BullMQ jobs on Redis (`maintenance-tick` for expired reservations/retries/SLAs and `weekly-gstin` re-verification), with a `setInterval` fallback when `REDIS_ENABLED=false`. Supports Cloudinary (images and documents), Mailpit or SMTP (`nodemailer`), and Firebase FCM (`firebase-admin`), with local mock/disk fallbacks for local development.
-- **Monitoring:** Provides `/api/v1/health` (`@nestjs/terminus`), `/api/v1/metrics` (`prom-client` for Prometheus and Grafana), and OpenTelemetry tracing (`OTEL_ENABLED=true`).
+- **Multi-seller cart and checkout:** Customers can add variants from multiple stores into one cart. Checkout runs inside a PostgreSQL transaction using `$transaction`, locks variant rows with `SELECT ... FOR UPDATE` ordered by `variantId` to prevent overselling and deadlocks, and splits the cart into one parent `CheckoutOrder` and separate `SellerOrder` rows per store.
+- **Inventory reservations:** Checkout creates `InventoryReservation` records and increments `reservedQty` for 15 minutes, backed by the database `CHECK` constraint `chk_variant_stock`. Payment retries are allowed only before that 15-minute window expires. If a payment webhook arrives late, stock is rechecked across all items and automatically refunded if anything is out of stock.
+- **Payments, COD, and refunds:** Supports Razorpay via the `razorpay` SDK and a mock sandbox mode, with HMAC-SHA256 webhook checks deduplicated via `WebhookEvent`. COD orders require a 6-digit OTP valid for 10 minutes with up to 3 attempts. Failed gateway refunds retry after 1, 5, and 15 minutes before moving to `ESCALATED_ADMIN`.
+- **Escrow wallets:** All amounts use integer paise where 100 paise equals 1 INR. Wallet entries are append-only in `WalletTransaction` using unique `idempotencyKey` values. Online earnings land in `pendingPaise` at payment capture and move to `availablePaise` only after delivery OTP verification.
+- **Indian GST billing and exports:** Extracts tax from GST-inclusive prices and calculates `CGST` plus `SGST` for same-state orders or `IGST` for inter-state orders. Generates immutable sequential invoices per financial year formatted as `INV-SELLERCODE-FY-SEQ`, manages 48-hour seller and 24-hour admin credit note reviews, and exports reports in JSON, CSV, PDF using `pdfkit`, and Excel using `exceljs`.
+- **Auth and security:** Uses one `User` table supporting multiple roles across `CUSTOMER`, `SELLER`, `ADMIN`, and `SUPER_ADMIN`. Uses JWT access tokens, SHA-256 hashed rotating refresh tokens in PostgreSQL, `helmet`, `@nestjs/throttler` at 120 requests per minute, strict `ValidationPipe` rules, and `crypto.randomInt` with `timingSafeEqual` for OTP verification.
+- **Background jobs and integrations:** BullMQ on Redis runs `maintenance-tick` every minute for expired holds, refund retries, SLA escalations, and deferred promos, plus a weekly `weekly-gstin` check. When `REDIS_ENABLED` is `false`, it falls back to an in-process `setInterval` timer. Uses Cloudinary for images and PDFs, Mailpit or SMTP via `nodemailer` for email, and Firebase FCM via `firebase-admin` for push notifications, with local fallbacks for development.
+- **Monitoring:** Exposes `/api/v1/health` with `@nestjs/terminus`, `/api/v1/metrics` with `prom-client`, and optional OpenTelemetry tracing when `OTEL_ENABLED` is `true`.
 
-## Tech Stack
+## Design Notes
 
-- **Backend:** NestJS 11, TypeScript 5.7, Node.js 22
-- **Database:** PostgreSQL 16, Prisma 7 (`@prisma/adapter-pg`, `pg`)
-- **Cache & Queues:** Redis 7, BullMQ, `ioredis`
-- **Auth & Validation:** Passport JWT, `bcryptjs`, `helmet`, `@nestjs/throttler`, `class-validator`
-- **Payments & Exports:** `razorpay`, `pdfkit`, `exceljs`
-- **Storage & Messaging:** `cloudinary`, `multer`, `nodemailer`, `firebase-admin`
-- **Infra & Testing:** Docker, Docker Compose, Nginx, Prometheus, Grafana, OpenTelemetry, GitHub Actions, Jest, Supertest
+- **Modular monolith over microservices:** Multi-seller checkout, inventory holds, GST invoices, and wallet credits all commit together inside a single PostgreSQL ACID transaction without distributed commit overhead.
+- **Deterministic row locking:** Sorting variant IDs before executing `SELECT ... FOR UPDATE` eliminates lock-order deadlocks when concurrent checkouts buy overlapping items.
+- **Integer money and append-only ledger:** Storing paise as integers avoids floating-point rounding drift during GST extraction and commission splits, while `idempotencyKey` prevents duplicate wallet credits or debits on retries.
+- **Graceful Redis fallback:** Scheduled maintenance falls back to `setInterval` if Redis is turned off, so local setups and tests run without extra infrastructure.
 
-## Modules (`src/modules/`)
+## Core Database Relations
 
-- `auth`, `users`: Registration, login, JWT refresh rotation, OTP verification, password reset, user profiles, and addresses.
-- `sellers`: Seller onboarding (PAN, GSTIN, KYC docs), approval/rejection flow, multiple commerce spaces, and payout bank details.
-- `shops`, `catalog`, `storage`: Public storefront endpoints (`/shops`), 2-level categories, GST slabs, variant inventory, product moderation, and file uploads.
-- `cart`, `orders`, `coupons`, `reviews`: Multi-seller cart, atomic checkout, 15-minute stock holds, delivery OTPs, 3-attempt failed delivery handling, 48-hour return SLA, discounts, verified-purchase reviews, and disputes.
-- `payments`, `wallets`, `gst`: Razorpay/mock checkout, COD OTP, webhooks, refunds with retries, append-only wallet ledger, withdrawal approvals, GST invoices, credit notes, and tax exports.
-- `notifications`, `mail`, `jobs`, `audit`, `settings`, `admin`, `health`: Multi-language notifications (`EN`, `HI`, `MR`) with 9 AM to 9 PM 1/day promo limits, email dispatch, BullMQ workers, `AuditLog` tracking, platform config, admin actions, and health/metrics routes.
+```text
+User ──< UserRole
+  │
+  ├──< Address
+  ├─── Seller ──< CommerceSpace ──< Product ──< ProductVariant
+  │                                               │
+  └─── Cart ──< CartItem ─────────────────────────┘
+         │
+         ▼
+  CheckoutOrder ──< SellerOrder ──< OrderItem
+         │               │
+         │               ├─── Invoice ──< CreditNote
+         │               └─── DeliveryAttempt
+         ▼
+      Payment ──< PaymentAllocation
+         │
+         └─── Refund ──< RefundAttempt
 
-## Project Structure
+Wallet ──< WalletTransaction
+```
+
+## Key API Endpoints
+
+| Area | Method | Path | Access |
+|---|---|---|---|
+| Auth | `POST` | `/api/v1/auth/register` | Public |
+| Auth | `POST` | `/api/v1/auth/login` | Public |
+| Shops | `GET` | `/api/v1/shops` | Public |
+| Catalog | `GET` | `/api/v1/catalog/products` | Public |
+| Seller | `POST` | `/api/v1/sellers/apply` | Authenticated |
+| Seller | `POST` | `/api/v1/catalog/products` | `SELLER` |
+| Storage | `POST` | `/api/v1/storage/upload` | Authenticated |
+| Cart | `POST` | `/api/v1/cart/items` | Authenticated |
+| Checkout | `POST` | `/api/v1/orders/checkout` | Authenticated |
+| Payments | `POST` | `/api/v1/payments/initiate` | Authenticated |
+| COD | `POST` | `/api/v1/payments/cod/:checkoutOrderId/verify-otp` | Authenticated |
+| Delivery | `POST` | `/api/v1/orders/seller-orders/:id/verify-delivery-otp` | `SELLER` |
+| Refunds | `POST` | `/api/v1/payments/refunds` | Authenticated |
+| GST | `GET` | `/api/v1/gst/invoices/:id` | Authenticated |
+| GST | `GET` | `/api/v1/gst/reports/seller` | `SELLER` |
+| Wallet | `GET` | `/api/v1/wallets/seller/me` | `SELLER` |
+| Wallet | `POST` | `/api/v1/wallets/seller/withdrawals` | `SELLER` |
+| Admin | `POST` | `/api/v1/admin/sellers/:sellerId/approve` | `ADMIN` |
+| Admin | `PATCH` | `/api/v1/admin/products/:productId/moderate` | `ADMIN` |
+| Admin | `POST` | `/api/v1/admin/refunds/:refundId/review` | `ADMIN` |
+
+## Quick API Examples
+
+Check live server and database health:
+
+```bash
+curl https://vendora-api-avz2.onrender.com/api/v1/health
+```
+
+Log in with the seeded admin account to get a JWT access token:
+
+```bash
+curl -X POST https://vendora-api-avz2.onrender.com/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@vendora.in","password":"Admin@Vendora123"}'
+```
+
+List approved public storefronts:
+
+```bash
+curl https://vendora-api-avz2.onrender.com/api/v1/shops
+```
+
+## Tech Stack and Repo Layout
+
+- **Runtime:** NestJS 11, TypeScript 5.7, Node.js 22
+- **Database:** PostgreSQL 16, Prisma 7 with `@prisma/adapter-pg` and `pg`, 39 models, 30 enums
+- **Queues and Cache:** Redis 7, BullMQ, `ioredis`
+- **External SDKs:** `razorpay`, `cloudinary`, `nodemailer`, `firebase-admin`, `pdfkit`, `exceljs`
+- **DevOps and Testing:** Docker, Docker Compose, Nginx, Prometheus, Grafana, OpenTelemetry, GitHub Actions, Jest, Supertest
 
 ```text
 .
-├── .github/workflows/ci.yml      # CI workflow (Postgres, Redis, Prisma, build, Jest)
+├── .github/workflows/ci.yml
 ├── docs/
-│   ├── PRD.md                    # Product specification and business rules
+│   ├── PRD.md
 │   └── project-flowchart-diagram.png
 ├── infra/
-│   ├── nginx/nginx.conf          # Reverse proxy config
-│   └── prometheus/prometheus.yml # Prometheus scrape config
+│   ├── nginx/nginx.conf
+│   └── prometheus/prometheus.yml
 ├── prisma/
-│   ├── migrations/               # Database migrations
-│   ├── schema.prisma             # 39 models and 30 enums
-│   └── seed.ts                   # Admin, GST slabs, categories, and default settings
+│   ├── migrations/
+│   ├── schema.prisma
+│   └── seed.ts
 ├── src/
-│   ├── common/                   # Guards, decorators, filters, interceptors, utils
-│   ├── modules/                  # 20 NestJS feature modules
-│   ├── observability/            # OpenTelemetry setup
-│   ├── prisma/                   # PrismaService with @prisma/adapter-pg
+│   ├── common/
+│   ├── modules/
+│   ├── observability/telemetry.ts
+│   ├── prisma/
 │   ├── app.module.ts
 │   └── main.ts
 ├── test/
-│   ├── app.e2e-spec.ts           # Live DB lifecycle and concurrency tests
-│   └── all-endpoints.e2e-spec.ts # API endpoint coverage tests
+│   ├── app.e2e-spec.ts
+│   └── all-endpoints.e2e-spec.ts
 ├── Dockerfile
 ├── docker-compose.yml
 └── .env.example
 ```
 
-## Setup and Running Locally
+**Modules in `src/modules/`:** `auth`, `users`, `sellers`, `shops`, `catalog`, `storage`, `cart`, `orders`, `coupons`, `reviews`, `payments`, `wallets`, `gst`, `notifications`, `mail`, `jobs`, `audit`, `settings`, `admin`, `health`.
+
+## Local Setup
 
 ### 1. Start PostgreSQL, Redis, and Mailpit
 
@@ -89,22 +153,33 @@ Full requirements and domain rules are in [docs/PRD.md](docs/PRD.md).
 docker compose up -d postgres redis mailpit
 ```
 
-Optional Docker services:
+Optional Docker profiles for Nginx, Prometheus, and Grafana:
 
 ```bash
-docker compose --profile observability up -d prometheus grafana
 docker compose --profile proxy up -d nginx
+docker compose --profile observability up -d prometheus grafana
 ```
 
-### 2. Create Environment File
+### 2. Configure `.env`
 
 ```bash
 cp .env.example .env
 ```
 
-Default settings work locally in mock mode. Verification emails go to Mailpit (`http://localhost:8025`), and dev OTPs are returned in non-production API responses. Add provider keys in `.env` if you want to connect live Razorpay, Cloudinary, Firebase FCM, or SMTP.
+Default settings work locally in mock mode, with emails captured by Mailpit at `http://localhost:8025` and dev OTPs included in API responses. Key variables:
 
-### 3. Install Packages, Run Migrations, and Seed
+| Variable | Local Default | Purpose |
+|---|---|---|
+| `DATABASE_URL` | `postgresql://vendora:...@localhost:5433/vendora` | PostgreSQL connection string |
+| `REDIS_ENABLED`, `REDIS_HOST`, `REDIS_PORT` | `true`, `localhost`, `6379` | Enables BullMQ, or uses `setInterval` fallback when `false` |
+| `JWT_ACCESS_SECRET` | dev secret | Signing key for JWT access tokens |
+| `PAYMENT_PROVIDER`, `RAZORPAY_*` | `mock` | Set `razorpay` with keys for Razorpay SDK payments |
+| `STORAGE_PROVIDER`, `IMAGE_STORAGE_PROVIDER` | `local` | Set `cloudinary` with `CLOUDINARY_*` keys for cloud uploads |
+| `EMAIL_PROVIDER`, `SMTP_*` | `mailpit` on `localhost:1025` | Set `smtp` with credentials for external email delivery |
+| `FCM_PROVIDER`, `FCM_*` | `mock` | Set `fcm` with Firebase service account credentials for push alerts |
+| `OTEL_ENABLED` | `false` | Set `true` to enable OpenTelemetry tracing |
+
+### 3. Install Dependencies, Migrate, and Seed
 
 ```bash
 npm install
@@ -113,38 +188,33 @@ npx prisma migrate deploy
 npm run prisma:seed
 ```
 
-### 4. Start the Server
+### 4. Start the Dev Server
 
 ```bash
 npm run start:dev
 ```
 
-- API base URL: `http://localhost:3000/api/v1`
-- Swagger UI: `http://localhost:3000/api/docs`
-- Mailpit web inbox: `http://localhost:8025`
-- Health check: `http://localhost:3000/api/v1/health`
-- Prometheus metrics: `http://localhost:3000/api/v1/metrics`
+- **API base URL:** `http://localhost:3000/api/v1`
+- **Swagger docs:** `http://localhost:3000/api/docs`
+- **Mailpit inbox:** `http://localhost:8025`
+- **Health check:** `http://localhost:3000/api/v1/health`
+- **Prometheus metrics:** `http://localhost:3000/api/v1/metrics`
 
-### Seeded Admin Login
+Seeded admin login is `admin@vendora.in` with password `Admin@Vendora123`.
 
-- Email: `admin@vendora.in`
-- Password: `Admin@Vendora123`
-
-## Tests
+## Build and Tests
 
 ```bash
-# Compile TypeScript
 npm run build
-
-# Run unit tests (4 suites, 15 tests)
 npm test
-
-# Run E2E tests (requires PostgreSQL running with migrations applied)
 npm run test:e2e
 ```
 
-## More Documentation
+- `npm test` runs the 4 Jest unit suites covering GST and commission math, notification localization and promo limits, order and return flows, and payment and refund retries.
+- `npm run test:e2e` runs against live PostgreSQL using `test/app.e2e-spec.ts` and `test/all-endpoints.e2e-spec.ts`. Make sure PostgreSQL is running and migrations are applied first.
 
-- [Product Requirements (PRD)](docs/PRD.md)
-- [Local & Swagger Testing Guide](testing.md)
-- [Environment Variables Template](.env.example)
+## Other Docs
+
+- [Product Requirements](docs/PRD.md)
+- [Swagger and Local Testing Guide](testing.md)
+- [Environment Template](.env.example)
