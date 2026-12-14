@@ -6,6 +6,15 @@ Backend API for an Indian multi-vendor e-commerce marketplace (INR currency and 
 
 The codebase is organized as a modular monolith with 20 NestJS modules, 17 controllers, 114 endpoints, 39 Prisma models, and 30 database enums.
 
+## Live Demo
+
+- **Swagger UI:** https://vendora-api-avz2.onrender.com/api/docs
+- **Health Check:** https://vendora-api-avz2.onrender.com/api/v1/health
+- **API Base URL:** `https://vendora-api-avz2.onrender.com/api/v1`
+- **Seeded Admin Account:** `admin@vendora.in` / `Admin@Vendora123`
+
+> Hosted on Render free tier with Neon PostgreSQL. If the server has been idle for 15 minutes, the first request takes around 30 to 50 seconds to wake up. Registration, COD, and delivery flows return `devOtp` in responses so all endpoints can be tested directly in Swagger.
+
 ## Architecture
 
 ![Vendora System Architecture](docs/project-flowchart-diagram.png)
