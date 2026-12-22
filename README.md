@@ -27,7 +27,7 @@ Full product requirements and business rules are in [docs/PRD.md](docs/PRD.md).
 - **Escrow wallets:** All amounts use integer paise where 100 paise equals 1 INR. Wallet entries are append-only in `WalletTransaction` using unique `idempotencyKey` values. Online earnings land in `pendingPaise` at payment capture and move to `availablePaise` only after delivery OTP verification.
 - **Indian GST billing and exports:** Extracts tax from GST-inclusive prices and calculates `CGST` plus `SGST` for same-state orders or `IGST` for inter-state orders. Generates immutable sequential invoices per financial year formatted as `INV-SELLERCODE-FY-SEQ`, manages 48-hour seller and 24-hour admin credit note reviews, and exports reports in JSON, CSV, PDF using `pdfkit`, and Excel using `exceljs`.
 - **Auth and security:** Uses one `User` table supporting multiple roles across `CUSTOMER`, `SELLER`, `ADMIN`, and `SUPER_ADMIN`. Uses JWT access tokens, SHA-256 hashed rotating refresh tokens in PostgreSQL, `helmet`, `@nestjs/throttler` at 120 requests per minute, strict `ValidationPipe` rules, and `crypto.randomInt` with `timingSafeEqual` for OTP verification.
-- **Background jobs and integrations:** BullMQ on Redis runs `maintenance-tick` every minute for expired holds, refund retries, SLA escalations, and deferred promos, plus a weekly `weekly-gstin` check. When `REDIS_ENABLED` is `false`, it falls back to an in-process `setInterval` timer. Uses Cloudinary for images and PDFs, Mailpit or SMTP via `nodemailer` for email, and Firebase FCM via `firebase-admin` for push notifications, with local fallbacks for development.
+- **Background jobs, Redis caching, and integrations:** BullMQ on Redis runs `maintenance-tick` every minute for expired holds, refund retries, SLA escalations, and deferred promos, plus a weekly `weekly-gstin` check. When `REDIS_ENABLED` is `false`, it falls back to an in-process `setInterval` timer. `RedisCacheService` uses `ioredis` for cache-aside lookups with TTL expiry and write invalidation on categories, GST tax slabs, public shop listings, and platform settings, while inventory, checkout, and wallets stay directly in PostgreSQL. Uses Cloudinary for images and PDFs, Mailpit or SMTP via `nodemailer` for email, and Firebase FCM via `firebase-admin` for push notifications, with local fallbacks for development.
 - **Monitoring:** Exposes `/api/v1/health` with `@nestjs/terminus`, `/api/v1/metrics` with `prom-client`, and optional OpenTelemetry tracing when `OTEL_ENABLED` is `true`.
 
 ## Design Notes
@@ -133,6 +133,7 @@ curl https://vendora-api-avz2.onrender.com/api/v1/shops
 │   ├── modules/
 │   ├── observability/telemetry.ts
 │   ├── prisma/
+│   ├── redis/
 │   ├── app.module.ts
 │   └── main.ts
 ├── test/
@@ -171,7 +172,7 @@ Default settings work locally in mock mode, with emails captured by Mailpit at `
 | Variable | Local Default | Purpose |
 |---|---|---|
 | `DATABASE_URL` | `postgresql://vendora:...@localhost:5433/vendora` | PostgreSQL connection string |
-| `REDIS_ENABLED`, `REDIS_HOST`, `REDIS_PORT` | `true`, `localhost`, `6379` | Enables BullMQ, or uses `setInterval` fallback when `false` |
+| `REDIS_ENABLED`, `REDIS_HOST`, `REDIS_PORT` | `true`, `localhost`, `6379` | Enables BullMQ queues and Redis caching, or uses DB and `setInterval` fallbacks when `false` |
 | `JWT_ACCESS_SECRET` | dev secret | Signing key for JWT access tokens |
 | `PAYMENT_PROVIDER`, `RAZORPAY_*` | `mock` | Set `razorpay` with keys for Razorpay SDK payments |
 | `STORAGE_PROVIDER`, `IMAGE_STORAGE_PROVIDER` | `local` | Set `cloudinary` with `CLOUDINARY_*` keys for cloud uploads |
@@ -210,7 +211,7 @@ npm test
 npm run test:e2e
 ```
 
-- `npm test` runs the 4 Jest unit suites covering GST and commission math, notification localization and promo limits, order and return flows, and payment and refund retries.
+- `npm test` runs the 5 Jest unit suites covering Redis cache behavior, GST and commission math, notification localization and promo limits, order and return flows, and payment and refund retries.
 - `npm run test:e2e` runs against live PostgreSQL using `test/app.e2e-spec.ts` and `test/all-endpoints.e2e-spec.ts`. Make sure PostgreSQL is running and migrations are applied first.
 
 ## Other Docs

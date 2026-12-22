@@ -153,7 +153,7 @@ Customers can:
 | Language | TypeScript 5.7 |
 | Database | PostgreSQL 16 (Docker Compose host port `5433:5432`) |
 | ORM and migrations | Prisma 7 (`prisma@7.10.1`, `@prisma/adapter-pg`, `pg`, Prisma Migrate) |
-| Queues and cache | Redis 7 + BullMQ (`bullmq`, `ioredis`) with `setInterval` fallback |
+| Queues and cache | Redis 7 + BullMQ (`bullmq`, `ioredis`) for background jobs and cache-aside reads (categories, tax slabs, shop listings, platform settings) with `setInterval` and DB fallbacks |
 | File and image storage | Cloudinary (`cloudinary`) and local disk fallback |
 | Email | Mailpit (local dev inbox `:8025`) or SMTP (`nodemailer`) |
 | Push notifications | Firebase FCM (`firebase-admin`) |
@@ -176,7 +176,7 @@ Customers can:
   - `20261126000000_init`: Core marketplace schema plus `chk_variant_stock` `CHECK` constraint (`stockQty >= 0 AND reservedQty >= 0 AND reservedQty <= stockQty`).
   - `20261127000001_add_fcm_token`: Adds `fcmToken` to `NotificationPreference`.
 - **Test suites:**
-  - Unit tests (`npm test`): 4 suites (`financial.util.spec.ts`, `notifications.service.spec.ts`, `orders.service.spec.ts`, `payments.service.spec.ts`), 15 tests passing.
+  - Unit tests (`npm test`): 5 suites (`redis-cache.service.spec.ts`, `financial.util.spec.ts`, `notifications.service.spec.ts`, `orders.service.spec.ts`, `payments.service.spec.ts`).
   - E2E tests (`npm run test:e2e`): [test/app.e2e-spec.ts](../test/app.e2e-spec.ts) and [test/all-endpoints.e2e-spec.ts](../test/all-endpoints.e2e-spec.ts) test API flows and concurrency against live PostgreSQL.
   - Build (`npm run build`): Passes with 0 errors.
 

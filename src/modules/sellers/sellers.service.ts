@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   GstStatus,
@@ -16,6 +17,10 @@ import {
   WalletOwnerType,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  CACHE_KEYS,
+  RedisCacheService,
+} from '../../redis/redis-cache.service';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -27,6 +32,7 @@ export class SellersService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly notificationsService: NotificationsService,
+    @Optional() private readonly cache?: RedisCacheService,
   ) {}
 
   verifyGstinWithProvider(gstin: string): {
@@ -304,6 +310,7 @@ export class SellersService {
       });
     });
 
+    await this.cache?.delByPrefix(CACHE_KEYS.SHOPS_LIST_PREFIX);
     return result;
   }
 
@@ -376,6 +383,7 @@ export class SellersService {
       afterData: { status: nextStatus, reason },
     });
 
+    await this.cache?.delByPrefix(CACHE_KEYS.SHOPS_LIST_PREFIX);
     return updated;
   }
 
@@ -403,7 +411,7 @@ export class SellersService {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '')}-${Math.random().toString(36).slice(2, 7)}`;
 
-    return this.prisma.commerceSpace.create({
+    const created = await this.prisma.commerceSpace.create({
       data: {
         sellerId: seller.id,
         name: dto.name.trim(),
@@ -415,6 +423,8 @@ export class SellersService {
         codEnabled: dto.codEnabled ?? true,
       },
     });
+    await this.cache?.delByPrefix(CACHE_KEYS.SHOPS_LIST_PREFIX);
+    return created;
   }
 
   async listMyCommerceSpaces(userId: string) {
@@ -450,10 +460,12 @@ export class SellersService {
       );
     }
 
-    return this.prisma.commerceSpace.update({
+    const updated = await this.prisma.commerceSpace.update({
       where: { id: spaceId },
       data: dto,
     });
+    await this.cache?.delByPrefix(CACHE_KEYS.SHOPS_LIST_PREFIX);
+    return updated;
   }
 
   async updateBankAccount(

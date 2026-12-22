@@ -1,7 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { VENDORA_CONSTANTS } from '../../common/constants/business.constants';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  CACHE_KEYS,
+  RedisCacheService,
+} from '../../redis/redis-cache.service';
 import { AuditService } from '../audit/audit.service';
 
 export interface CodConfig {
@@ -19,12 +23,20 @@ export class SettingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    @Optional() private readonly cache?: RedisCacheService,
   ) {}
 
   async getSetting<T>(key: string, fallback: T): Promise<T> {
-    const row = await this.prisma.platformSetting.findUnique({ where: { key } });
-    if (!row) return fallback;
-    return row.value as T;
+    const load = async (): Promise<T | null> => {
+      const row = await this.prisma.platformSetting.findUnique({ where: { key } });
+      return row ? (row.value as T) : null;
+    };
+
+    const cached = this.cache
+      ? await this.cache.remember(`${CACHE_KEYS.SETTINGS_PREFIX}${key}`, 600, load)
+      : await load();
+
+    return cached ?? fallback;
   }
 
   async setSetting(
@@ -57,6 +69,7 @@ export class SettingsService {
       beforeData: before?.value ?? null,
       afterData: value,
     });
+    await this.cache?.del(`${CACHE_KEYS.SETTINGS_PREFIX}${key}`);
     return updated;
   }
 

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   DisputeStatus,
   ProductModerationStatus,
@@ -8,6 +8,10 @@ import {
   WithdrawalStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  CACHE_KEYS,
+  RedisCacheService,
+} from '../../redis/redis-cache.service';
 import { AuditService } from '../audit/audit.service';
 
 @Injectable()
@@ -15,6 +19,7 @@ export class AdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    @Optional() private readonly cache?: RedisCacheService,
   ) {}
 
   async getDashboardAnalytics() {
@@ -94,6 +99,7 @@ export class AdminService {
       where: { id: categoryId },
       data: { commissionRateBps },
     });
+    await this.cache?.del(CACHE_KEYS.CATEGORIES);
 
     await this.auditService.log({
       actorId: adminId,

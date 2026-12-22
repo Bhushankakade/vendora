@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   Prisma,
@@ -11,6 +12,10 @@ import {
   SellerStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  CACHE_KEYS,
+  RedisCacheService,
+} from '../../redis/redis-cache.service';
 import { AuditService } from '../audit/audit.service';
 
 @Injectable()
@@ -18,6 +23,7 @@ export class CatalogService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    @Optional() private readonly cache?: RedisCacheService,
   ) {}
 
   async createTaxCategory(dto: {
@@ -28,7 +34,7 @@ export class CatalogService {
   }) {
     const cgstBps = Math.floor(dto.gstRateBps / 2);
     const sgstBps = dto.gstRateBps - cgstBps;
-    return this.prisma.taxCategory.create({
+    const created = await this.prisma.taxCategory.create({
       data: {
         name: dto.name.trim(),
         hsnCode: dto.hsnCode.trim(),
@@ -39,13 +45,19 @@ export class CatalogService {
         cessBps: dto.cessBps ?? 0,
       },
     });
+    await this.cache?.del(CACHE_KEYS.TAX_CATEGORIES);
+    return created;
   }
 
   async listTaxCategories() {
-    return this.prisma.taxCategory.findMany({
-      where: { isActive: true },
-      orderBy: { gstRateBps: 'asc' },
-    });
+    const load = () =>
+      this.prisma.taxCategory.findMany({
+        where: { isActive: true },
+        orderBy: { gstRateBps: 'asc' },
+      });
+    return this.cache
+      ? this.cache.remember(CACHE_KEYS.TAX_CATEGORIES, 1800, load)
+      : load();
   }
 
   async createCategory(dto: {
@@ -67,7 +79,7 @@ export class CatalogService {
       }
     }
 
-    return this.prisma.category.create({
+    const created = await this.prisma.category.create({
       data: {
         name: dto.name.trim(),
         slug: dto.slug.trim().toLowerCase(),
@@ -76,14 +88,20 @@ export class CatalogService {
         commissionRateBps: dto.commissionRateBps,
       },
     });
+    await this.cache?.del(CACHE_KEYS.CATEGORIES);
+    return created;
   }
 
   async listCategories() {
-    return this.prisma.category.findMany({
-      where: { isActive: true, parentId: null },
-      include: { children: { where: { isActive: true } } },
-      orderBy: { name: 'asc' },
-    });
+    const load = () =>
+      this.prisma.category.findMany({
+        where: { isActive: true, parentId: null },
+        include: { children: { where: { isActive: true } } },
+        orderBy: { name: 'asc' },
+      });
+    return this.cache
+      ? this.cache.remember(CACHE_KEYS.CATEGORIES, 600, load)
+      : load();
   }
 
   async createProduct(
@@ -245,7 +263,7 @@ export class CatalogService {
       throw new ForbiddenException('Cannot modify another seller product');
     }
 
-    return this.prisma.product.update({
+    const updated = await this.prisma.product.update({
       where: { id: productId },
       data: {
         ...(dto.name ? { name: dto.name.trim() } : {}),
@@ -256,6 +274,8 @@ export class CatalogService {
       },
       include: { images: true, variants: true },
     });
+    await this.cache?.delByPrefix(CACHE_KEYS.SHOPS_LIST_PREFIX);
+    return updated;
   }
 
   async addProductVariant(
@@ -461,6 +481,7 @@ export class CatalogService {
       afterData: { moderationStatus: status, notes },
     });
 
+    await this.cache?.delByPrefix(CACHE_KEYS.SHOPS_LIST_PREFIX);
     return updated;
   }
 }
